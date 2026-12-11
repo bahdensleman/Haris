@@ -37,7 +37,7 @@ Download the signed and notarized app from https://haris.bysamra.com. Open the D
 
 ## Build from source
 
-You need Xcode, or the Xcode command line tools, with Swift 5.9 or later.
+You need Xcode 27 or later, or its command line tools.
 
 ```sh
 swift build                  # build the package

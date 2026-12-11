@@ -18,7 +18,10 @@ permissions:
 jobs:
   check:
     # GitHub-hosted macOS only: never a runner on the maintainer's own Mac.
-    runs-on: macos-latest
+    # Xcode 27.2 is the toolchain Haris is built and tested with; macOS 26's Xcode 26 can't compile it.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
