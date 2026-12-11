@@ -22,6 +22,8 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      # GitHub's runners start a process in about 0.2 s: give the shell checks' time limits 0.5 s more.
+      HARIS_TIMING_SLACK: "0.5"
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

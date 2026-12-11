@@ -35,7 +35,8 @@ struct ShellHarness {
     }
 
     static func check(_ name: String, _ path: String, _ args: [String], timeout: TimeInterval,
-                      expectNil: Bool?, maxSeconds: Double, leftover: String? = nil, leftoverExpected: Bool = false) -> Bool {
+                      expectNil: Bool?, maxSeconds: Double, leftover: String? = nil, leftoverExpected: Bool = false,
+                      environment: [String: String] = ProcessInfo.processInfo.environment, report: Bool = true) -> Bool {
         let fdsBefore = pipeFDs()
         let start = DispatchTime.now().uptimeNanoseconds
         let result = autoreleasepool { Shell.run(path, args, timeout: timeout) }
@@ -44,11 +45,12 @@ struct ShellHarness {
         let fdsAfter = pipeFDs()
         let left = leftover.map(running) ?? []
 
-        var ok = secs <= maxSeconds && fdsAfter == fdsBefore
-        if let expectNil { ok = ok && ((result == nil) == expectNil) }
-        if !leftoverExpected { ok = ok && left.isEmpty }
+        let ok = passes(secs: secs, maxSeconds: maxSeconds, slack: timingSlack(environment), sameFDs: fdsAfter == fdsBefore,
+                        resultIsNil: result == nil, expectNil: expectNil, leftover: !left.isEmpty,
+                        leftoverExpected: leftoverExpected)
 
         let res = result.map { "\($0.count) bytes \(String(decoding: $0.prefix(16), as: UTF8.self).debugDescription)" } ?? "nil"
+        guard report else { return ok }
         print(String(format: "%@ %-34@ -> %-22@ %.2fs  pipe fds %d->%d  leftover: %@",
                      ok ? "PASS" : "FAIL", name, res, secs, fdsBefore.count, fdsAfter.count,
                      left.isEmpty ? "none" : left.joined(separator: ", ") + (leftoverExpected ? " (orphan, expected)" : "")))
@@ -93,6 +95,24 @@ struct ShellHarness {
     }
 
     /// The longest the real ps run may take. Shell.run's timeout below still ends a hang.
+    /// Extra seconds on every time limit, for slow shared machines such as GitHub's runners (#584).
+    static let maxTimingSlack: Double = 1
+    static func timingSlack(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Double {
+        guard let text = environment["HARIS_TIMING_SLACK"], let value = Double(text), value.isFinite, value > 0 else {
+            return 0
+        }
+        return min(value, maxTimingSlack)
+    }
+
+    /// One check's verdict, kept apart from running it so the slack can be tested (#584).
+    static func passes(secs: Double, maxSeconds: Double, slack: Double, sameFDs: Bool, resultIsNil: Bool,
+                       expectNil: Bool?, leftover: Bool, leftoverExpected: Bool) -> Bool {
+        var ok = secs <= maxSeconds + slack && sameFDs
+        if let expectNil { ok = ok && (resultIsNil == expectNil) }
+        if !leftoverExpected { ok = ok && !leftover }
+        return ok
+    }
+
     static let processListingLimit: Double = 5
     static let processListingTimeout: TimeInterval = 10
     static func processListing() -> Bool {
@@ -177,6 +197,46 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(ShellHarness.processListingLimit, 5, "ps took 2.43 s on the busy runner Mac; allow up to 5 s")
         XCTAssertLessThan(ShellHarness.processListingLimit, ShellHarness.processListingTimeout,
                           "A hung ps is still ended by the timeout and fails the check")
+    }
+
+    /// #584: GitHub's runners spawn a process in about 0.2 s, so a 0.2 s timeout ended in 0.36-0.44 s there
+    /// against the 0.35 s limit. HARIS_TIMING_SLACK widens every limit on those machines only.
+    func testTimingSlackComesOnlyFromTheEnvironmentAndIsCapped() {
+        XCTAssertEqual(ShellHarness.timingSlack([:]), 0, "this Mac keeps the exact limits")
+        XCTAssertEqual(ShellHarness.timingSlack(["HARIS_TIMING_SLACK": "0.5"]), 0.5)
+        XCTAssertEqual(ShellHarness.timingSlack(["HARIS_TIMING_SLACK": "7"]), 1, "capped at 1 s")
+        for bad in ["", "abc", "-1", "nan", "inf"] {
+            XCTAssertEqual(ShellHarness.timingSlack(["HARIS_TIMING_SLACK": bad]), 0, "ignored: \(bad)")
+        }
+        // A sleep 5 that its 0.2 s timeout never ended still fails, even with the most slack.
+        XCTAssertLessThan(0.35 + ShellHarness.maxTimingSlack, 5)
+    }
+
+    /// A real check reads the slack from its environment, and a quiet one adds no PASS/FAIL line to the nine.
+    func testARealCheckTakesTheSlackFromItsEnvironment() {
+        func sleepCheck(_ environment: [String: String]) -> Bool {
+            ShellHarness.check("sleep 0.4 (slack)", "/bin/sleep", ["0.4"], timeout: 5, expectNil: false, maxSeconds: 0.1,
+                               environment: environment, report: false)
+        }
+        XCTAssertFalse(sleepCheck([:]), "0.4 s is over a 0.1 s limit")
+        XCTAssertTrue(sleepCheck(["HARIS_TIMING_SLACK": "1"]), "but within it plus 1 s of slack")
+    }
+
+    func testEveryCheckWidensItsTimeLimitByTheSlackOnly() {
+        func verdict(_ secs: Double, slack: Double, sameFDs: Bool = true, resultIsNil: Bool = true,
+                     expectNil: Bool? = true, leftover: Bool = false) -> Bool {
+            ShellHarness.passes(secs: secs, maxSeconds: 0.35, slack: slack, sameFDs: sameFDs, resultIsNil: resultIsNil,
+                                expectNil: expectNil, leftover: leftover, leftoverExpected: false)
+        }
+        XCTAssertFalse(verdict(0.44, slack: 0), "this Mac's exact limit")
+        XCTAssertTrue(verdict(0.44, slack: 0.5), "GitHub's runner, as in run 48735672546")
+        XCTAssertFalse(verdict(5, slack: ShellHarness.maxTimingSlack), "a timeout that never fired still fails")
+        XCTAssertFalse(verdict(0.1, slack: 0.5, sameFDs: false), "the slack never excuses a leaked pipe")
+        XCTAssertFalse(verdict(0.1, slack: 0.5, leftover: true), "or a process left running")
+        // Codex r1 on PR #587: nor a wrong result, either way.
+        XCTAssertFalse(verdict(0.1, slack: 0.5, resultIsNil: true, expectNil: false), "a failed run that should succeed")
+        XCTAssertFalse(verdict(0.1, slack: 0.5, resultIsNil: false, expectNil: true), "output from a run that should fail")
+        XCTAssertTrue(verdict(0.1, slack: 0.5, resultIsNil: false, expectNil: false), "the right result passes")
     }
 }
 #endif
