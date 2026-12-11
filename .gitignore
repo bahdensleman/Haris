@@ -1,0 +1,7 @@
+.build/
+BatteryBar.app/
+Haris.app/
+*.dmg
+*.pkg
+.DS_Store
+dist/

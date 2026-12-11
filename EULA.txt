@@ -1,0 +1,54 @@
+HARIS LICENSE AND PRIVACY NOTES
+
+Revised: 2026-12-10
+
+Haris is free software, made by Bahden. You may use, study, share and change
+it under the terms of the GNU General Public License, version 3 (GPL-3.0),
+as published by the Free Software Foundation. The full license is in the
+LICENSE file of the source code and at
+https://www.gnu.org/licenses/gpl-3.0.html. The source code is at
+https://github.com/bahdensleman/Haris.
+
+Haris comes with NO WARRANTY, to the extent permitted by law. See sections
+15 and 16 of the GPL-3.0.
+
+1. YOUR DATA
+Haris reads your Mac's own readings (battery, temperature, memory, disk and
+similar) and keeps its settings and history on this Mac only. We don't
+collect or receive them. Haris has no account or license key and contacts no
+license server.
+
+To find updates, Haris checks haris.bysamra.com about once a day. Each check
+is an ordinary web request, like any visit to a website, that also tells the
+site Haris's name and version and the version of Sparkle, the update component
+Haris uses. It sends none of your files and nothing about your Mac's hardware.
+A new version is downloaded and installed only when you click Install, and
+only if it carries our signature. You can turn the daily check off with
+"Check for updates automatically" in the Startup card in Settings, and use
+Check for Updates instead.
+
+If you use Downloads, Haris asks the https address you enter for that file,
+as a browser would, and follows that site's redirects. Those sites see an
+ordinary web request, such as your IP address. Haris doesn't send us the
+addresses or files you download.
+
+If you run Network Speed, Haris starts Apple's network test built into macOS,
+which exchanges test data with Apple's servers. It runs only when you start
+it. Disk Speed writes temporary test files in the folder you choose and
+tries to remove them when the test ends. If it can't confirm they're gone,
+it tells you where to look so you can remove them yourself.
+
+2. MOVE TO TRASH
+Haris never deletes anything permanently. When you allow it, it moves items
+you review to the macOS Trash; emptying the Trash is your own action. Check
+what you move, and keep backups of anything important.
+
+3. READINGS
+Readings such as temperatures, fan speeds and battery health come from macOS
+and the hardware and may be inaccurate or unavailable.
+
+4. UPDATES AND SUPPORT
+We may offer updates, which may change or remove features. Support is
+provided at our discretion.
+
+Copyright (C) 2026 Bahden
